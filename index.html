@@ -1,0 +1,1304 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>El Gestor de Estrés - CIO Simulator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --text-color: #38bdf8;
+            --accent-color: #22d3ee;
+            --danger-color: #ef4444;
+            --success-color: #10b981;
+            --warning-color: #f59e0b;
+            --muted-color: #475569;
+            --panel-bg: rgba(15, 23, 42, 0.95);
+            --grid-color: #1e293b;
+            --font-main: 'Courier New', monospace;
+        }
+
+        [data-theme="solarized"] {
+            --bg-color: #fdf6e3;
+            --text-color: #002b36;
+            --accent-color: #268bd2;
+            --danger-color: #dc322f;
+            --success-color: #859900;
+            --warning-color: #b58900;
+            --muted-color: #93a1a1;
+            --panel-bg: rgba(253, 246, 227, 0.95);
+            --grid-color: #93a1a1;
+        }
+
+        [data-theme="eclipse"] {
+            --bg-color: #000000;
+            --text-color: #ffffff;
+            --accent-color: #ffffff;
+            --danger-color: #ffffff;
+            --success-color: #ffffff;
+            --warning-color: #ffffff;
+            --muted-color: #666666;
+            --panel-bg: #000000;
+            --grid-color: #333333;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--font-main);
+            transition: background-color 0.3s, color 0.3s;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .term-link {
+            border-bottom: 1px dashed var(--accent-color);
+            cursor: help;
+            color: var(--accent-color);
+            transition: all 0.2s;
+        }
+        .term-link:hover { 
+            background-color: rgba(34, 211, 238, 0.1); 
+            border-bottom-style: solid;
+        }
+
+        #top-bar {
+            height: 60px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 20px;
+            background: var(--panel-bg);
+            border-bottom: 1px solid var(--accent-color);
+            flex-shrink: 0;
+            z-index: 10;
+        }
+
+        .top-btn {
+            width: 35px; height: 35px;
+            border-radius: 50%;
+            background: transparent;
+            border: 1px solid var(--accent-color);
+            color: var(--accent-color);
+            font-size: 1.2em;
+            cursor: pointer;
+            display: flex; justify-content: center; align-items: center;
+            transition: all 0.2s;
+            margin-left: 10px;
+        }
+        .top-btn:hover { background: var(--accent-color); color: var(--bg-color); transform: scale(1.1); }
+
+        .metric { display: flex; flex-direction: column; align-items: center; margin: 0 15px; }
+        .metric span { font-size: 0.7em; opacity: 0.8; }
+        .metric val { font-size: 1.2em; font-weight: bold; }
+
+        #main-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        #roster-panel {
+            width: 320px;
+            background: var(--panel-bg);
+            border-right: 1px solid var(--grid-color);
+            padding: 15px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+
+        .card-group { margin-bottom: 20px; }
+        .card-header { 
+            font-weight: bold; border-bottom: 1px solid var(--accent-color); 
+            margin-bottom: 10px; padding-bottom: 5px; 
+            display: flex; justify-content: space-between;
+            font-size: 0.9em;
+        }
+        
+        .tech-card {
+            border: 1px solid var(--grid-color);
+            padding: 10px; margin-bottom: 8px;
+            background: rgba(255,255,255,0.02);
+            cursor: pointer; transition: all 0.2s;
+            display: flex; justify-content: space-between; align-items: center;
+            position: relative;
+        }
+        .tech-card:hover:not(.disabled) { border-color: var(--accent-color); background: rgba(34, 211, 238, 0.05); }
+        
+        .tech-card.disabled { opacity: 0.5; cursor: not-allowed; border-color: var(--muted-color); }
+        .tech-card.disabled .tech-cost { color: var(--muted-color) !important; }
+
+        .tech-info { display: flex; flex-direction: column; }
+        .tech-info strong { font-size: 0.9em; }
+        .tech-info small { opacity: 0.7; font-size: 0.75em; }
+        .tech-cost { font-weight: bold; color: var(--warning-color); font-size: 0.9em; }
+        
+        #viz-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            background: radial-gradient(circle at center, var(--bg-color) 0%, #000 150%);
+        }
+
+        #topology-canvas {
+            flex: 1;
+            width: 100%;
+        }
+
+        #chart-container {
+            height: 220px;
+            background: var(--panel-bg);
+            border-top: 1px solid var(--grid-color);
+            padding: 10px;
+            position: relative;
+        }
+
+        #action-panel {
+            width: 320px;
+            background: var(--panel-bg);
+            border-left: 1px solid var(--grid-color);
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+            flex-shrink: 0;
+        }
+
+        #logs-area {
+            flex: 1;
+            overflow-y: auto;
+            font-size: 0.75em;
+            margin-bottom: 10px;
+            border: 1px solid var(--grid-color);
+            padding: 8px;
+            background: rgba(0,0,0,0.3);
+            font-family: monospace;
+        }
+        .log-entry { margin-bottom: 5px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 2px; }
+        .log-err { color: var(--danger-color); }
+        .log-warn { color: var(--warning-color); }
+        .log-info { color: var(--success-color); }
+        .log-sys { opacity: 0.7; }
+
+        .btn-action {
+            background: var(--accent-color);
+            color: var(--bg-color);
+            border: none; padding: 15px;
+            font-weight: bold; cursor: pointer;
+            font-family: var(--font-main);
+            text-transform: uppercase;
+            margin-top: 10px;
+            border-radius: 2px;
+            transition: all 0.2s;
+        }
+        .btn-action:hover:not(:disabled) { filter: brightness(1.1); box-shadow: 0 0 10px var(--accent-color); }
+        .btn-action:disabled { opacity: 0.5; cursor: not-allowed; background: var(--muted-color); }
+        
+        .btn-cancel {
+            color: var(--text-color) !important;
+            background: transparent !important;
+            border: 1px solid var(--grid-color) !important;
+        }
+        .btn-cancel:hover {
+            border-color: var(--danger-color) !important;
+            color: var(--danger-color) !important;
+        }
+
+        #modal-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9);
+            display: none; justify-content: center; align-items: center;
+            z-index: 1000; backdrop-filter: blur(5px);
+        }
+        .modal-box {
+            background: var(--bg-color);
+            border: 2px solid var(--accent-color);
+            padding: 30px; max-width: 700px; width: 90%;
+            max-height: 90vh; overflow-y: auto;
+            color: var(--text-color);
+            box-shadow: 0 0 50px var(--accent-color);
+            animation: slideIn 0.3s ease-out;
+            position: relative;
+        }
+
+        @keyframes slideIn {
+            from { transform: translateY(-20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .glossary-grid { display: grid; grid-template-columns: 1fr; gap: 10px; text-align: left; }
+        .glossary-item {
+            border: 1px solid var(--grid-color); padding: 15px; font-size: 0.9em;
+            background: rgba(255,255,255,0.03);
+        }
+        .glossary-term { font-weight: bold; color: var(--accent-color); display: block; margin-bottom: 5px; font-size: 1.1em; }
+        .glossary-desc { opacity: 0.9; line-height: 1.4; }
+        
+        .tut-step { margin-bottom: 25px; border-bottom: 1px solid var(--grid-color); padding-bottom: 15px; }
+        .tut-step h3 { color: var(--warning-color); margin: 0 0 10px 0; }
+        .tut-step p { line-height: 1.5; }
+
+        .slider-group { margin-bottom: 20px; background: rgba(255,255,255,0.03); padding: 10px; border-radius: 4px; }
+        .slider-label { display: flex; justify-content: space-between; font-size: 0.9em; margin-bottom: 8px; font-weight: bold; color: var(--accent-color); }
+        .slider-desc { font-size: 0.75em; opacity: 0.8; margin-bottom: 8px; line-height: 1.3; min-height: 2.6em; }
+        input[type=range] { width: 100%; accent-color: var(--accent-color); cursor: pointer; }
+
+        .elem-detail h3 { color: var(--accent-color); border-bottom: 1px solid var(--grid-color); padding-bottom: 10px; }
+        .elem-props { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin: 20px 0; }
+        .prop-item { background: rgba(255,255,255,0.05); padding: 10px; border-radius: 4px; text-align: center; }
+        .prop-val { font-size: 1.2em; font-weight: bold; color: var(--success-color); display: block; }
+        .prop-lbl { font-size: 0.8em; opacity: 0.7; }
+        .elem-desc { margin: 20px 0; line-height: 1.6; font-size: 1em; background: rgba(255,255,255,0.02); padding: 15px; border-left: 3px solid var(--accent-color); }
+
+        #live-formula {
+            background: rgba(0,0,0,0.6);
+            border: 1px solid var(--accent-color);
+            padding: 15px;
+            margin-bottom: 15px;
+            font-size: 0.9em;
+            border-radius: 4px;
+            display: block;
+        }
+        
+        .formula-vis {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 10px 0;
+            font-family: 'Courier New', monospace;
+            font-size: 1.1em;
+        }
+
+        .f-fraction {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0 10px;
+        }
+
+        .f-num {
+            border-bottom: 2px solid var(--text-color);
+            padding-bottom: 2px;
+            text-align: center;
+            color: #ef4444;
+        }
+
+        .f-den {
+            padding-top: 2px;
+            text-align: center;
+            color: var(--success-color);
+        }
+
+        .f-eq { font-weight: bold; font-size: 1.2em; margin-left: 10px; color: var(--warning-color); }
+
+        .formula-row { margin-bottom: 5px; display: flex; justify-content: space-between; }
+        .formula-val { font-weight: bold; font-family: monospace; }
+
+    </style>
+</head>
+<body>
+
+<div id="top-bar">
+    <div style="display:flex; align-items:center;">
+        <button class="top-btn" onclick="window.resetGame()" title="Reiniciar Sistema">↻</button>
+        <div style="margin-left:15px;">
+            <h3 style="margin:0">GESTOR DE ESTRÉS</h3>
+            <small id="level-display">SISTEMA INICIALIZANDO...</small>
+        </div>
+    </div>
+    <div style="display:flex; align-items:center;">
+        <button class="top-btn" onclick="window.showGlossary()" title="Glosario Técnico (Diccionario)">📖</button>
+        <div class="metric"><span>PRESUPUESTO</span><val id="budget-val">-- €</val></div>
+        <div class="metric"><span>ESTADO</span><val id="status-val" style="color:var(--success-color)">--</val></div>
+        <button class="top-btn" onclick="window.toggleTheme()" title="Cambiar Tema Visual">🌙</button>
+    </div>
+</div>
+
+<div id="main-container">
+    <div id="roster-panel">
+        <div class="card-group">
+            <div class="card-header">
+                <span>SEGURIDAD PERIMETRAL</span>
+                <span class="term-link" onclick="window.explain('Firewall')" style="font-size:0.8em">?</span>
+            </div>
+            <div id="shop-firewalls"></div>
+        </div>
+        <div class="card-group">
+            <div class="card-header">
+                <span>DISTRIBUCIÓN DE CARGA</span>
+                <span class="term-link" onclick="window.explain('Balancer')" style="font-size:0.8em">?</span>
+            </div>
+            <div id="shop-balancers"></div>
+        </div>
+        <div class="card-group">
+            <div class="card-header">
+                <span>CLUSTERS DE PROCESO</span>
+                <span class="term-link" onclick="window.explain('Cluster')" style="font-size:0.8em">?</span>
+            </div>
+            <div id="shop-servers"></div>
+        </div>
+        
+        <div class="card-group" style="margin-top:auto; border-top:1px solid var(--grid-color); padding-top:15px;">
+            <div class="card-header"><span>POLÍTICAS TÁCTICAS</span></div>
+            
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span class="term-link" onclick="window.explain('WAF')">Rigidez WAF (Filtro)</span>
+                    <span id="lbl-rigid">20%</span>
+                </div>
+                <div class="slider-desc" id="desc-rigid">Baja: Pasa todo el tráfico (rápido pero inseguro).</div>
+                <input type="range" min="1" max="100" value="20" id="rng-rigid" oninput="window.updateTactics()">
+            </div>
+
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span class="term-link" onclick="window.explain('Elasticidad')">Elasticidad (Auto-Scale)</span>
+                    <span id="lbl-elast">20%</span>
+                </div>
+                <div class="slider-desc" id="desc-elast">Baja: Servidores estables. No aguantan picos altos.</div>
+                <input type="range" min="1" max="100" value="20" id="rng-elast" oninput="window.updateTactics()">
+            </div>
+        </div>
+    </div>
+
+    <div id="viz-panel">
+        <canvas id="topology-canvas"></canvas>
+        <div id="chart-container">
+            <canvas id="live-chart"></canvas>
+        </div>
+    </div>
+
+    <div id="action-panel">
+        <div style="font-weight:bold; margin-bottom:10px; border-bottom:1px solid var(--accent-color);">CONSOLA DE MANDO</div>
+        
+        <div id="intel-box" style="font-size:0.85em; margin-bottom:15px; border:1px solid var(--warning-color); padding:12px; background:rgba(245, 158, 11, 0.05); border-radius:4px;">
+        </div>
+
+        <div id="capacity-meter" style="margin-bottom:15px; padding:10px; background:rgba(255,255,255,0.05); border-radius:4px;">
+            <div style="font-size:0.8em; opacity:0.7; margin-bottom:5px;">CAPACIDAD ESTIMADA VS DEMANDA</div>
+            <div style="height:6px; background:#333; border-radius:3px; overflow:hidden;">
+                <div id="cap-bar" style="width:0%; height:100%; background:var(--success-color); transition:width 0.3s;"></div>
+            </div>
+            <div style="display:flex; justify-content:space-between; font-size:0.7em; margin-top:3px;">
+                <span id="cap-val">0 req/s</span>
+                <span id="dem-val">0 req/s</span>
+            </div>
+        </div>
+        
+        <div id="live-formula">
+            <div style="text-align:center; margin-bottom:5px; font-size:0.8em; opacity:0.8;">ESTIMACIÓN DE ESTRÉS</div>
+            
+            <div style="font-size:0.75em; text-align:center; margin-bottom:5px; color:var(--accent-color);">
+                Amortiguación Activa: <span id="f-damping">0%</span>
+            </div>
+
+            <div class="formula-vis">
+                <span>Estrés = </span>
+                <div class="f-fraction">
+                    <div class="f-num" id="fv-traffic">Tráfico</div>
+                    <div class="f-den" id="fv-cap">Capacidad</div>
+                </div>
+                <span class="f-eq" id="fv-res">0%</span>
+            </div>
+
+            <div style="border-top:1px solid #555; margin-top:5px; padding-top:5px; font-size:0.8em;">
+                <div class="formula-row">
+                    <span>Tráfico Bruto:</span>
+                    <span class="formula-val" id="f-traffic-raw">0</span>
+                </div>
+                 <div class="formula-row">
+                    <span>Filtrado WAF:</span>
+                    <span class="formula-val" id="f-traffic-filtered" style="color:#f59e0b">0</span>
+                </div>
+            </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; font-size:0.8em; margin-bottom:5px; opacity:0.7;">
+            <span>LOGS DEL SISTEMA</span>
+            <span class="term-link" onclick="window.explain('Logs')">¿Qué es esto?</span>
+        </div>
+        <div id="logs-area"></div>
+        
+        <button id="btn-sim" class="btn-action" onclick="window.runSimulation()">EJECUTAR ESCENARIO</button>
+    </div>
+</div>
+
+<div id="modal-overlay">
+    <div class="modal-box" id="modal-content"></div>
+</div>
+
+<div id="modal-reset" style="display:none; position:absolute; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); justify-content:center; align-items:center; z-index:1001;">
+    <div class="modal-box" style="max-width:400px;">
+        <h2>¿REINICIAR SIMULACIÓN?</h2>
+        <p>Se perderá todo el progreso y volverás a la Ronda 1.</p>
+        <div style="display:flex; gap:10px; margin-top:20px;">
+            <button class="btn-action" style="flex:1; background:var(--danger-color);" onclick="window.resetGame()">SÍ, REINICIAR</button>
+            <button class="btn-action btn-cancel" style="flex:1;" onclick="document.getElementById('modal-reset').style.display='none'">CANCELAR</button>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+
+    window.showGlossary = showGlossary;
+    window.explain = explain;
+    window.showWelcome = showWelcome;
+    window.closeModal = closeModal;
+    window.resetGame = resetGame;
+    window.toggleTheme = toggleTheme;
+    window.showItemDetails = showItemDetails;
+    window.confirmBuy = confirmBuy;
+    window.confirmSell = confirmSell;
+    window.buyItem = buyItem;
+    window.sellItem = sellItem;
+    window.updateTactics = updateTactics;
+    window.runSimulation = runSimulation;
+    window.loadLevel = loadLevel;
+    window.confirmReset = confirmReset;
+
+    const GLOSSARY = {
+        "Firewall": "Es el guardia de seguridad de tu red. Su función es inspeccionar cada paquete de datos que intenta entrar. Si detecta algo sospechoso (como un ataque de robots o hackers), lo bloquea. Cuanto más caro, más inteligente es para distinguir tráfico bueno de malo.",
+        "Balancer": "Balanceador de Carga. Imagina un recepcionista muy rápido. Recibe todas las peticiones de los usuarios y las reparte equitativamente entre tus servidores. Evita que un solo servidor se sature mientras los otros están libres. La amortiguación (caching/colas) ayuda a suavizar picos.",
+        "Cluster": "Es tu granja de servidores. Es donde viven tus aplicaciones y datos. Cuantos más servidores tengas, más usuarios podrás atender simultáneamente sin que el sistema vaya lento.",
+        "DDoS": "Ataque de Denegación de Servicio Distribuido. Es cuando un atacante usa miles de ordenadores infectados (zombies) para entrar a tu web a la vez. El objetivo es colapsar tus puertas para que los clientes reales no puedan entrar.",
+        "APT": "Amenaza Persistente Avanzada. A diferencia del DDoS (que es ruido y fuerza bruta), una APT es un hacker profesional que se infiltra sigilosamente para robar datos a largo plazo sin ser detectado. Se combate con Firewalls inteligentes y reglas estrictas.",
+        "WAF": "Web Application Firewall. Un tipo especial de firewall que entiende el lenguaje de las aplicaciones web. La 'Rigidez' define cuán estricto es: si es muy rígido, es muy seguro pero podría bloquear a clientes legítimos por error (Falsos Positivos).",
+        "Latencia": "El 'Lag' o retraso. Es el tiempo en milisegundos que tarda tu sistema en responder a un clic del usuario. Si la latencia es alta, la web se siente lenta y pesada, y los usuarios se frustran y se van.",
+        "Elasticidad": "La capacidad de tu sistema para crecer y encogerse. Si activas la elasticidad, tus servidores trabajarán más duro (overclocking) ante picos de tráfico, pero si se estiran demasiado durante mucho tiempo, pueden romperse (caerse).",
+        "Throughput": "El caudal de datos. Imagina una tubería de agua: el throughput es cuánta agua (datos) puede pasar por segundo. Si el tráfico supera tu throughput, la tubería revienta.",
+        "Amortiguación": "La capacidad de absorber impactos repentinos (picos de tráfico) sin romperse. Los Balanceadores con alta amortiguación usan colas y cachés para suavizar la llegada de datos a los servidores. En la fórmula, reduce la variabilidad del tráfico entrante.",
+        "Logs": "El diario del sistema. Aquí se registra todo lo que ocurre: errores, ataques bloqueados, servidores caídos. Un buen CIO siempre mira los logs para entender qué está pasando."
+    };
+
+    const CONFIG = { levels: 50, baseMoney: 5000 };
+    let state = {
+        level: 1,
+        money: 5000,
+        phase: 'PRE', 
+        inventory: { firewall: null, balancer: null, servers: [] },
+        tactics: { rigidity: 0.2, elasticity: 0.2 },
+        simData: { time: 0, duration: 300, history: [] },
+        targetTraffic: 0
+    };
+
+    const TECH = {
+        fw: [
+            { id: 'fw1', name: 'Iptables Básico', cost: 500, rigidity: 0.3, desc: 'Filtro estático simple. Bueno para empezar.', details: 'Bloquea por IP. Poco efectivo contra ataques complejos.' },
+            { id: 'fw2', name: 'Cisco ASA', cost: 2000, rigidity: 0.6, desc: 'Inspección de estado.', details: 'Analiza conexiones activas. Buen equilibrio coste/seguridad.' },
+            { id: 'fw3', name: 'Palo Alto NG', cost: 8000, rigidity: 0.95, desc: 'IA Predictiva Avanzada.', details: 'Usa Machine Learning para detectar amenazas desconocidas.' }
+        ],
+        lb: [
+            { id: 'lb1', name: 'Nginx Simple', cost: 300, damping: 0.2, desc: 'Reparto secuencial.', details: 'Algoritmo Round Robin. Simple pero efectivo para poca carga.' },
+            { id: 'lb2', name: 'F5 Big-IP', cost: 2500, damping: 0.6, desc: 'Gestión de colas inteligente.', details: 'Detecta qué servidor está más libre y le envía el tráfico. Amortiguación media.' },
+            { id: 'lb3', name: 'AWS ELB', cost: 6000, damping: 0.9, desc: 'Multi-zona global.', details: 'Distribuye tráfico entre datacenters. Máxima amortiguación de picos.' }
+        ],
+        srv: [
+            { id: 'srv1', name: 'VPS Pequeño', cost: 100, capacity: 50, desc: '1 vCPU / 2GB RAM', details: 'Ideal para blogs y webs estáticas. Poca resistencia.' },
+            { id: 'srv2', name: 'Servidor Dedicado', cost: 500, capacity: 300, desc: 'Intel Xeon / 32GB RAM', details: 'Potencia bruta para aplicaciones empresariales.' },
+            { id: 'srv3', name: 'K8s Cluster', cost: 1500, capacity: 1000, desc: 'Auto-escalado / Alta Disp.', details: 'Arquitectura de microservicios resiliente. Máxima capacidad.' }
+        ]
+    };
+
+    function getScenario(lvl) {
+        if(lvl === 1) return {
+            type: "TRÁFICO ORGÁNICO BAJO",
+            title: "Blog Personal",
+            desc: "Lanzamiento inicial. Solo amigos y familiares visitarán el sitio.",
+            hint: "No gastes mucho. Con una infraestructura básica (VPS) sobra.",
+            baseTraffic: 120
+        };
+        if(lvl <= 5) return {
+            type: "CRECIMIENTO SOSTENIDO",
+            title: "Pequeña Empresa",
+            desc: "El tráfico empieza a subir. Algunos bots indexan el sitio.",
+            hint: "Asegura un balanceador decente para no saturar el servidor único.",
+            baseTraffic: 200 + (lvl*50)
+        };
+        if(lvl <= 15) return {
+            type: "TRÁFICO VIRAL",
+            title: "Startup de Moda",
+            desc: "Menciones en redes sociales. Picos de tráfico repentinos.",
+            hint: "Necesitas servidores elásticos y un buen Firewall para filtrar ruido.",
+            baseTraffic: 500 + (lvl*100)
+        };
+        if(lvl <= 30) return {
+            type: "EVENTO COMERCIAL",
+            title: "Campaña Black Friday",
+            desc: "Se esperan avalanchas de usuarios legítimos queriendo comprar.",
+            hint: "Aumenta la capacidad bruta (más servidores) y usa la elasticidad al máximo.",
+            baseTraffic: 2000 + (lvl*200)
+        };
+        if(lvl <= 45) return {
+            type: "CIBERGUERRA",
+            title: "Ataque Dirigido (APT)",
+            desc: "Hackers profesionales intentan tirar el servicio con ataques <span class='term-link' onclick='window.explain(\"DDoS\")'>DDoS</span>.",
+            hint: "Sube la Rigidez del WAF al máximo y compra el mejor Firewall disponible.",
+            baseTraffic: 5000 + (lvl*300)
+        };
+        return {
+            type: "CRÍTICO",
+            title: "Infraestructura Nacional",
+            desc: "Hospitales y servicios de emergencia dependen de tu red.",
+            hint: "El coste no importa. La redundancia y la potencia lo son todo.",
+            baseTraffic: 15000
+        };
+    }
+
+    let chart;
+    function initChart() {
+        const ctx = document.getElementById('live-chart').getContext('2d');
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    { label: 'Tráfico Entrante (Usuarios)', borderColor: '#ef4444', data: [], tension: 0.4, pointRadius: 0, borderWidth: 2 },
+                    { label: 'Tráfico Procesado (Éxito)', borderColor: '#10b981', data: [], tension: 0.4, pointRadius: 0, borderWidth: 2 },
+                    { label: 'Latencia (ms)', borderColor: '#f59e0b', data: [], yAxisID: 'y1', tension: 0.1, pointRadius: 0, borderWidth: 1, borderDash: [5, 5] }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false, animation: false,
+                interaction: { intersect: false },
+                scales: {
+                    y: { beginAtZero: true, grid: { color: '#333' }, title: {display: true, text: 'Peticiones/seg', color: '#666'} },
+                    y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, title: {display: true, text: 'Milisegundos', color: '#666'} },
+                    x: { display: false }
+                },
+                plugins: { legend: { labels: { color: '#aaa', font: {family: 'Courier New'} } } }
+            }
+        });
+    }
+
+    const tCanvas = document.getElementById('topology-canvas');
+    const tCtx = tCanvas.getContext('2d');
+    let tWidth, tHeight;
+
+    function resizeCanvas() {
+        tWidth = tCanvas.parentElement.clientWidth;
+        tHeight = tCanvas.parentElement.clientHeight;
+        tCanvas.width = tWidth; tCanvas.height = tHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    tCanvas.addEventListener('click', (e) => {
+        if(state.phase !== 'PRE') return;
+        const rect = tCanvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        
+        const cx = tWidth / 2;
+        
+        if(state.inventory.firewall && Math.hypot(x-cx, y-160) < 30) {
+            window.confirmSell('firewall');
+        }
+        else if(state.inventory.balancer && Math.hypot(x-cx, y-260) < 25) {
+            window.confirmSell('balancer');
+        }
+        else if(state.inventory.servers.length > 0) {
+            const spacing = tWidth / (state.inventory.servers.length + 1);
+            for(let i=0; i<state.inventory.servers.length; i++) {
+                const sx = spacing * (i+1);
+                if(Math.hypot(x-sx, y-380) < 20) {
+                    window.confirmSell('server', i);
+                    break;
+                }
+            }
+        }
+    });
+
+    function init() {
+        resizeCanvas();
+        initChart();
+        setupCheat(); 
+        window.showWelcome(); 
+        requestAnimationFrame(drawLoop);
+    }
+
+    function loadLevel(lvl) {
+        state.level = lvl;
+        state.phase = 'PRE';
+        state.simData.time = 0;
+        state.simData.history = [];
+        state.inventory = { firewall: null, balancer: null, servers: [] };
+        
+        if (chart) {
+            chart.data.labels = [];
+            chart.data.datasets.forEach(d => d.data = []);
+            chart.update();
+        }
+
+        const scenario = getScenario(lvl);
+        state.targetTraffic = scenario.baseTraffic;
+        
+        const intelBox = document.getElementById('intel-box');
+        intelBox.innerHTML = `
+            <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--warning-color); padding-bottom:5px; margin-bottom:5px;">
+                <strong>INTELIGENCIA - CASO ${lvl}</strong>
+                <small style="opacity:0.8">${scenario.type}</small>
+            </div>
+            <div style="font-size:1.1em; font-weight:bold; color:#fff; margin-bottom:5px;">${scenario.title}</div>
+            <div style="margin-bottom:8px;">${scenario.desc}</div>
+            <div style="font-style:italic; color:var(--accent-color); font-size:0.9em;">💡 CONSEJO: ${scenario.hint}</div>
+            <div style="margin-top:10px; font-size:0.9em; border-top:1px dashed #555; padding-top:5px;">
+                Tráfico Estimado: <strong>~${state.targetTraffic} req/s</strong> (Pico)
+            </div>
+        `;
+        
+        document.getElementById('level-display').innerText = `CASO ${lvl} / 50`;
+        renderShop(); 
+        updateUI();
+        updateCapacityMeter();
+        updateLiveFormula(state.targetTraffic, state.targetTraffic, 0, 1, 0, 0); 
+        log(`Caso ${lvl} iniciado. Presupuesto disponible: ${state.money}€. Configura la red.`);
+    }
+    window.loadLevel = loadLevel;
+
+
+    function renderShop() {
+        const renderItem = (items, type) => {
+            return items.map(t => {
+                const canAfford = state.money >= t.cost;
+                const isBought = (type === 'server') ? false : (state.inventory[type]?.id === t.id);
+                const cssClass = isBought ? 'tech-card active' : (canAfford ? 'tech-card' : 'tech-card disabled');
+                
+                return `
+                <div class="${cssClass}" onclick="window.showItemDetails('${type}', '${t.id}')">
+                    <div class="tech-info">
+                        <div style="font-weight:bold">${t.name}</div>
+                        <small>${t.desc}</small>
+                    </div>
+                    <div style="text-align:right">
+                        <div class="tech-cost">${t.cost}€</div>
+                        <div style="font-size:0.7em; color:${canAfford?'var(--accent-color)':'var(--muted-color)'}">
+                            ${isBought ? 'INSTALADO' : 'VER DETALLES'}
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+        };
+
+        document.getElementById('shop-firewalls').innerHTML = renderItem(TECH.fw, 'firewall');
+        document.getElementById('shop-balancers').innerHTML = renderItem(TECH.lb, 'balancer');
+        document.getElementById('shop-servers').innerHTML = renderItem(TECH.srv, 'server');
+    }
+
+    function showItemDetails(type, id) {
+        if(state.phase !== 'PRE') return;
+        
+        let item;
+        if(type === 'firewall') item = TECH.fw.find(x => x.id === id);
+        if(type === 'balancer') item = TECH.lb.find(x => x.id === id);
+        if(type === 'server') item = TECH.srv.find(x => x.id === id);
+
+        const canAfford = state.money >= item.cost;
+        
+        let propsHtml = '';
+        if(type === 'firewall') propsHtml = `<div class="prop-item"><span class="prop-val">${(item.rigidity*100)}%</span><span class="prop-lbl">Rigidez (Filtro)</span></div>`;
+        if(type === 'balancer') propsHtml = `<div class="prop-item"><span class="prop-val">${(item.damping*100)}%</span><span class="prop-lbl">Amortiguación</span></div>`;
+        if(type === 'server') propsHtml = `<div class="prop-item"><span class="prop-val">${item.capacity}</span><span class="prop-lbl">Peticiones/seg</span></div>`;
+
+        const modal = document.getElementById('modal-content');
+        const overlay = document.getElementById('modal-overlay');
+        modal.innerHTML = `
+            <div class="elem-detail">
+                <h3>${item.name}</h3>
+                <div class="elem-desc">${item.details}</div>
+                <div class="elem-props">
+                    <div class="prop-item">
+                        <span class="prop-val" style="color:var(--warning-color)">${item.cost}€</span>
+                        <span class="prop-lbl">Coste de Inversión</span>
+                    </div>
+                    ${propsHtml}
+                </div>
+                <div style="display:flex; gap:10px; margin-top:20px;">
+                    <button class="btn-action btn-cancel" style="flex:1;" onclick="document.getElementById('modal-overlay').style.display='none'">CANCELAR</button>
+                    <button class="btn-action" style="flex:1;" ${canAfford ? '' : 'disabled'} onclick="window.confirmBuy('${type}', '${id}')">
+                        COMPRAR
+                    </button>
+                </div>
+            </div>
+        `;
+        overlay.style.display = 'flex';
+    }
+    window.showItemDetails = showItemDetails;
+
+    function confirmBuy(type, id) {
+        document.getElementById('modal-overlay').style.display = 'none';
+        window.buyItem(type, id);
+    }
+    window.confirmBuy = confirmBuy;
+
+    function buyItem(type, id) {
+        let item;
+        if(type === 'firewall') item = TECH.fw.find(x => x.id === id);
+        if(type === 'balancer') item = TECH.lb.find(x => x.id === id);
+        if(type === 'server') item = TECH.srv.find(x => x.id === id);
+
+        if(state.money >= item.cost) {
+            state.money -= item.cost;
+            if(type === 'server') {
+                state.inventory.servers.push({...item, health: 100, stress: 0});
+                log(`Hardware añadido: ${item.name}`, "info");
+            } else {
+                if(state.inventory[type]) {
+                    state.money += state.inventory[type].cost;
+                    log(`Reemplazado ${state.inventory[type].name}. Reembolso total.`, "warn");
+                }
+                state.inventory[type] = item;
+                log(`Tecnología instalada: ${item.name}`, "info");
+            }
+            renderShop();
+            updateUI();
+            updateCapacityMeter();
+        }
+    }
+    window.buyItem = buyItem;
+
+    function confirmSell(type, index = -1) {
+        let name = "", cost = 0;
+        
+        if(type === 'server') {
+            name = state.inventory.servers[index].name;
+            cost = state.inventory.servers[index].cost;
+        } else {
+            name = state.inventory[type].name;
+            cost = state.inventory[type].cost;
+        }
+
+        const modal = document.getElementById('modal-content');
+        const overlay = document.getElementById('modal-overlay');
+        modal.innerHTML = `
+            <h3>¿VENDER COMPONENTE?</h3>
+            <p>Vas a desinstalar <strong>${name}</strong>.</p>
+            <p style="color:var(--success-color)">Recuperarás el 100% del valor: +${cost}€</p>
+            <div style="display:flex; gap:10px; margin-top:20px;">
+                <button class="btn-action btn-cancel" style="flex:1;" onclick="document.getElementById('modal-overlay').style.display='none'">CANCELAR</button>
+                <button class="btn-action" style="flex:1;" onclick="window.sellItem('${type}', ${index}); document.getElementById('modal-overlay').style.display='none'">VENDER</button>
+            </div>
+        `;
+        overlay.style.display = 'flex';
+    }
+    window.confirmSell = confirmSell;
+
+    function sellItem(type, index = -1) {
+        if(type === 'server' && index > -1) {
+            const srv = state.inventory.servers[index];
+            state.money += srv.cost;
+            state.inventory.servers.splice(index, 1);
+            log(`Vendido ${srv.name}. +${srv.cost}€`, "info");
+        } else if (state.inventory[type]) {
+            const item = state.inventory[type];
+            state.money += item.cost;
+            state.inventory[type] = null;
+            log(`Desinstalado ${item.name}. +${item.cost}€`, "info");
+        }
+        renderShop();
+        updateUI();
+        updateCapacityMeter();
+    }
+    window.sellItem = sellItem;
+
+    function updateTactics() {
+        const r = document.getElementById('rng-rigid').value;
+        const e = document.getElementById('rng-elast').value;
+        state.tactics.rigidity = r / 100;
+        state.tactics.elasticity = e / 100;
+        document.getElementById('lbl-rigid').innerText = r + '%';
+        document.getElementById('lbl-elast').innerText = e + '%';
+
+        const descR = document.getElementById('desc-rigid');
+        if(r < 30) descR.innerText = "Baja: Pasa todo el tráfico. Peligroso si hay ataque.";
+        else if(r < 70) descR.innerText = "Media: Filtra sospechosos. Equilibrio.";
+        else descR.innerText = "Alta: Máxima seguridad. Puede bloquear usuarios reales.";
+
+        const descE = document.getElementById('desc-elast');
+        if(e < 30) descE.innerText = "Baja: Servidores estables. Poca capacidad pico.";
+        else if(e < 70) descE.innerText = "Media: Se adaptan moderadamente.";
+        else descE.innerText = "Alta: Máximo Overclock. Riesgo de colapso por estrés.";
+        
+        updateCapacityMeter();
+    }
+    window.updateTactics = updateTactics;
+    
+    function updateCapacityMeter() {
+        let totalCap = 0;
+        state.inventory.servers.forEach(s => totalCap += s.capacity);
+        
+        totalCap = totalCap * (1 + state.tactics.elasticity);
+        
+        const demand = state.targetTraffic;
+        const pct = demand > 0 ? Math.min(100, (totalCap / demand) * 100) : 100;
+        
+        const bar = document.getElementById('cap-bar');
+        bar.style.width = pct + '%';
+        
+        if(pct < 50) bar.style.background = 'var(--danger-color)';
+        else if(pct < 100) bar.style.background = 'var(--warning-color)';
+        else bar.style.background = 'var(--success-color)';
+        
+        document.getElementById('cap-val').innerText = `Capacidad: ~${Math.floor(totalCap)} req/s`;
+        document.getElementById('dem-val').innerText = `Demanda: ~${demand} req/s`;
+
+        let damping = state.inventory.balancer ? state.inventory.balancer.damping : 0;
+        let fwRigid = state.inventory.firewall ? state.inventory.firewall.rigidity : 0;
+        let filteredTraffic = demand * (1 - (state.tactics.rigidity * 0.1 + fwRigid * 0.1)); 
+        let stress = totalCap > 0 ? filteredTraffic / totalCap : 0;
+        
+        updateLiveFormula(demand, filteredTraffic, totalCap, 1 + state.tactics.elasticity, stress, damping);
+    }
+    window.updateCapacityMeter = updateCapacityMeter;
+
+    function runSimulation() {
+        if(state.phase !== 'PRE') return;
+        
+        if(!state.inventory.firewall) { log("ERROR: Falta Firewall.", "err"); return; }
+        if(!state.inventory.balancer) { log("ERROR: Falta Balanceador.", "err"); return; }
+        if(state.inventory.servers.length === 0) { log("ERROR: Faltan Servidores.", "err"); return; }
+
+        state.phase = 'SIM';
+        document.getElementById('btn-sim').disabled = true;
+        log(">>> EJECUTANDO ESCENARIO <<<", "info");
+        
+        let tick = 0;
+        const totalTicks = 300; 
+        
+        const simInterval = setInterval(() => {
+            tick++;
+            state.simData.time = tick;
+            
+            const lvl = state.level;
+            
+            const dampingFactor = state.inventory.balancer.damping; 
+            
+            const volatility = (1 - dampingFactor) * 0.6; 
+            let rawTraffic = (state.targetTraffic) * (1 + (Math.sin(tick/10) * volatility)); 
+            
+            if(Math.random() > 0.95) {
+                 const spike = 1.2 + ((1 - dampingFactor) * 0.5); 
+                 rawTraffic *= spike;
+            }
+
+            const fwQuality = state.inventory.firewall.rigidity;
+            const policyRigidity = state.tactics.rigidity;
+            
+            let filteredTraffic = rawTraffic;
+            const isAttack = rawTraffic > (state.targetTraffic * 1.5);
+            
+            if(isAttack) {
+                 const defense = (fwQuality + policyRigidity) / 2;
+                 filteredTraffic = rawTraffic * (1 - (defense * 0.8)); 
+            } else {
+                 if(policyRigidity > 0.6) filteredTraffic = rawTraffic * 0.9;
+            }
+
+            const activeServers = state.inventory.servers.filter(s => s.health > 0);
+            
+            if(activeServers.length === 0) {
+                recordMetric(tick, rawTraffic, 0, 9999);
+                checkFail("COLAPSO: Servidores caídos.", "Tus servidores no soportaron la carga. Necesitas más servidores o mejorar la elasticidad.");
+                clearInterval(simInterval);
+                return;
+            }
+
+            const trafficPerServer = filteredTraffic / activeServers.length;
+            const elasticityBonus = 1 + (state.tactics.elasticity * 1.5); 
+            
+            let totalProcessed = 0;
+            let avgLatency = 0;
+            let maxStress = 0;
+            let totalCap = 0; 
+
+            activeServers.forEach(s => {
+                const realCapacity = s.capacity * elasticityBonus;
+                totalCap += realCapacity;
+                s.stress = trafficPerServer / realCapacity;
+                if(s.stress > maxStress) maxStress = s.stress;
+                
+                let latency = 20 + (10 * (1 - state.inventory.balancer.damping)); 
+                if(s.stress > 0.9) latency += Math.pow(s.stress * 15, 2);
+                
+                if(s.stress > 1.2) { 
+                    s.health -= 1.5; 
+                    if(Math.random() > 0.9) log(`Nodo ${s.name} sufriendo...`, "warn");
+                } else {
+                    s.health = Math.min(100, s.health + 0.5);
+                }
+
+                const processed = Math.min(trafficPerServer, realCapacity);
+                totalProcessed += processed;
+                avgLatency += latency;
+            });
+
+            avgLatency /= activeServers.length;
+            
+            updateLiveFormula(rawTraffic, filteredTraffic, totalCap, elasticityBonus, maxStress, dampingFactor);
+
+            recordMetric(tick, rawTraffic, totalProcessed, avgLatency);
+            updateChart(rawTraffic, totalProcessed, avgLatency);
+
+            if(tick >= totalTicks) {
+                clearInterval(simInterval);
+                endSimulation(true);
+            }
+
+        }, 50);
+    }
+    window.runSimulation = runSimulation;
+    
+    function updateLiveFormula(raw, filtered, cap, elast, stress, damp) {
+        const el = document.getElementById('live-formula');
+        
+        el.innerHTML = `
+            <div style="border-bottom:1px solid #444; margin-bottom:4px; padding-bottom:2px;">CÁLCULO DE ESTRÉS (TIEMPO REAL)</div>
+            <div class="formula-vis">
+                <span>Estrés = </span>
+                <div class="f-fraction">
+                    <div class="f-num" id="fv-traffic" style="color:${filtered < raw ? '#f59e0b' : '#ef4444'}">${Math.floor(filtered)}</div>
+                    <div class="f-den" id="fv-cap" style="color:#10b981">${Math.floor(cap)}</div>
+                </div>
+                <span class="f-eq" id="fv-res" style="color:${stress>1?'red':'var(--success-color)'}">${(stress*100).toFixed(0)}%</span>
+            </div>
+
+            <div style="border-top:1px solid #555; margin-top:5px; padding-top:5px; font-size:0.8em;">
+                <div class="formula-row">
+                    <span>Tráfico Bruto:</span>
+                    <span class="formula-val" id="f-traffic-raw">${Math.floor(raw)}</span>
+                </div>
+                 <div class="formula-row">
+                    <span>Amortiguación:</span>
+                    <span class="formula-val" style="color:var(--accent-color)">${(damp*100).toFixed(0)}%</span>
+                </div>
+            </div>
+        `;
+    }
+
+    function recordMetric(t, inT, procT, lat) {
+        state.simData.history.push({t, inT, procT, lat});
+        if(chart.data.labels.length > 50) {
+            chart.data.labels.shift();
+            chart.data.datasets.forEach(d => d.data.shift());
+        }
+    }
+
+    function updateChart(inT, procT, lat) {
+        chart.data.labels.push('');
+        chart.data.datasets[0].data.push(inT);
+        chart.data.datasets[1].data.push(procT);
+        chart.data.datasets[2].data.push(lat);
+        chart.update();
+    }
+
+    function checkFail(reason, hint) {
+        state.phase = 'POST';
+        document.getElementById('live-formula').style.display = 'none';
+        showModal(false, reason, 0, 0, hint);
+        document.getElementById('btn-sim').disabled = false;
+    }
+
+    function endSimulation(success) {
+        state.phase = 'POST';
+        document.getElementById('live-formula').style.display = 'none';
+        let stars = 1;
+        const avgLat = state.simData.history.reduce((a,b)=>a+b.lat,0) / state.simData.history.length;
+        const dropped = state.simData.history.reduce((a,b)=>a+(b.inT-b.procT),0);
+        
+        if(avgLat < 150 && dropped < (state.targetTraffic * 5)) stars = 3;
+        else if(avgLat < 400) stars = 2;
+
+        const reward = stars * (500 + (state.level * 100));
+        state.money += reward;
+        
+        const msg = `Latencia: ${Math.floor(avgLat)}ms | Paquetes Perdidos: ${Math.floor(dropped)}`;
+        showModal(true, msg, stars, reward);
+        document.getElementById('btn-sim').disabled = false;
+        state.level++;
+    }
+
+    function drawLoop() {
+        tCtx.clearRect(0, 0, tWidth, tHeight);
+        
+        if(state.phase === 'PRE' || state.phase === 'SIM') {
+            const cx = tWidth / 2;
+            const cy = tHeight / 2;
+            
+            drawNode(cx, 60, 40, '#fff', 'INTERNET');
+            
+            const fwColor = state.inventory.firewall ? '#f59e0b' : '#333';
+            drawNode(cx, 160, 30, fwColor, 'FIREWALL');
+            
+            const lbColor = state.inventory.balancer ? '#8b5cf6' : '#333';
+            drawNode(cx, 260, 25, lbColor, 'BALANCER');
+
+            const servers = state.inventory.servers;
+            if(servers.length > 0) {
+                const spacing = tWidth / (servers.length + 1);
+                servers.forEach((s, i) => {
+                    const x = spacing * (i+1);
+                    const y = 380;
+                    
+                    let color = '#10b981';
+                    if(s.stress > 0.9) color = '#f59e0b'; 
+                    if(s.stress > 1.2) color = '#ef4444'; 
+                    if(s.health <= 0) color = '#333'; 
+                    
+                    const r = 15 + (state.phase === 'SIM' && s.health > 0 ? Math.random()*3 : 0);
+                    drawNode(x, y, r, color, `SRV-${i+1}`);
+                    
+                    if(s.health > 0) {
+                        tCtx.strokeStyle = (state.phase === 'SIM' && s.stress > 1.0) ? '#ef4444' : '#38bdf8';
+                        tCtx.lineWidth = 2;
+                        tCtx.beginPath();
+                        tCtx.moveTo(cx, 285); 
+                        tCtx.lineTo(x, y - 20);
+                        tCtx.stroke();
+                    }
+                });
+            }
+
+            tCtx.strokeStyle = '#fff';
+            tCtx.lineWidth = 2;
+            tCtx.beginPath();
+            tCtx.moveTo(cx, 100); tCtx.lineTo(cx, 130);
+            tCtx.moveTo(cx, 190); tCtx.lineTo(cx, 235);
+            tCtx.stroke();
+        }
+        requestAnimationFrame(drawLoop);
+    }
+
+    function drawNode(x, y, r, c, label) {
+        tCtx.fillStyle = c;
+        tCtx.beginPath();
+        tCtx.arc(x, y, r, 0, Math.PI*2);
+        tCtx.fill();
+        tCtx.shadowBlur = 10;
+        tCtx.shadowColor = c;
+        tCtx.fill();
+        tCtx.shadowBlur = 0;
+        
+        tCtx.fillStyle = '#fff';
+        tCtx.font = '10px monospace';
+        tCtx.textAlign = 'center';
+        tCtx.fillText(label, x, y+4);
+    }
+
+    function showModal(success, msg, stars=0, reward=0, hint="") {
+        const modal = document.getElementById('modal-content');
+        const overlay = document.getElementById('modal-overlay');
+        let html = `
+            <h2 style="color:${success?'var(--success-color)':'var(--danger-color)'}">
+                ${success ? 'INFORME: ÉXITO' : 'INFORME: FALLO CRÍTICO'}
+            </h2>
+            <p style="font-size:1.1em">${msg}</p>
+        `;
+        
+        if(success) {
+            html += `<div style="font-size:3em; color:gold; margin:10px 0;">${'★'.repeat(stars)}</div>`;
+            html += `<p>Presupuesto Ganado: <strong>+${reward} €</strong></p>`;
+            html += `<button class="btn-action" style="width:100%" onclick="window.closeModal()">SIGUIENTE CASO</button>`;
+        } else {
+            html += `<div style="background:rgba(239,68,68,0.1); padding:15px; border:1px solid var(--danger-color); margin-bottom:15px; text-align:left;">
+                        <strong>DIAGNÓSTICO DEL FALLO:</strong><br>
+                        ${hint}
+                     </div>`;
+            html += `<button class="btn-action" style="width:100%" onclick="window.closeModal()">REINTENTAR NIVEL</button>`;
+        }
+        modal.innerHTML = html;
+        overlay.style.display = 'flex';
+    }
+    window.showModal = showModal;
+
+    function closeModal() {
+        document.getElementById('modal-overlay').style.display = 'none';
+        if(state.phase === 'POST') {
+            state.phase = 'PRE';
+            window.loadLevel(state.level);
+        }
+    }
+    window.closeModal = closeModal;
+    
+    function confirmReset() {
+        document.getElementById('modal-reset').style.display = 'flex';
+    }
+    window.confirmReset = confirmReset;
+
+    function resetGame() { 
+        location.reload(); 
+    }
+    window.resetGame = resetGame;
+
+    function toggleTheme() {
+        const themes = ['dark', 'solarized', 'eclipse'];
+        let current = document.body.getAttribute('data-theme') || 'dark';
+        let next = themes[(themes.indexOf(current) + 1) % themes.length];
+        document.body.setAttribute('data-theme', next);
+    }
+    window.toggleTheme = toggleTheme;
+
+    const cheatCode = ['1','4','1','2'];
+    let cheatProgress = 0;
+    
+    function setupCheat() {
+        window.addEventListener('keydown', e => {
+            if(e.key === cheatCode[cheatProgress]) {
+                cheatProgress++;
+                if(cheatProgress === cheatCode.length) {
+                    activateCheat();
+                    cheatProgress = 0;
+                }
+            } else { cheatProgress = 0; }
+        });
+    }
+
+    async function activateCheat() {
+        log("ACCESO RAÍZ CONCEDIDO [CÓDIGO 1412]", "info");
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        
+        doc.setFont("courier");
+        doc.setFontSize(22);
+        doc.text("INFORME DE GUERRA: GESTOR DE ESTRÉS", 20, 20);
+        
+        doc.setFontSize(12);
+        doc.text("REPORTE CLASIFICADO - SIMULACIÓN PERFECTA DE 50 CASOS", 20, 30);
+        doc.text("FECHA: " + new Date().toLocaleDateString(), 20, 38);
+        
+        let y = 50;
+        
+        for(let i=1; i<=50; i++) {
+            if(y > 270) { doc.addPage(); y = 20; }
+            
+            const traffic = (100*i) + " GB";
+            const latency = (Math.random() * 5 + 5).toFixed(1) + " ms"; 
+            const score = 3000 + (i * 500); 
+
+            const fw = i < 15 ? "Iptables Básico" : (i < 30 ? "Cisco ASA" : "Palo Alto NG");
+            const lb = i < 15 ? "Nginx Simple" : (i < 30 ? "F5 Big-IP" : "AWS ELB");
+            const srvCount = Math.ceil(i / 2) + 1;
+            const srvType = i < 10 ? "VPS Pequeño" : (i < 30 ? "Servidor Dedicado" : "K8s Cluster");
+            
+            doc.setFontSize(10);
+            doc.text(`------------------------------------------------------------`, 20, y);
+            y += 5;
+            doc.setFontSize(12);
+            doc.text(`CASO ${i}: COMPLETADO | RATING: ★★★`, 20, y);
+            y += 7;
+            doc.setFontSize(10);
+            doc.text(`Recursos: ${fw}, ${lb}, ${srvCount}x ${srvType}`, 20, y);
+            y += 5;
+            doc.text(`Puntuación: ${score} | Tráfico: ${traffic} | Latencia: ${latency}`, 20, y);
+            y += 10;
+        }
+        
+        doc.save("Informe_Victoria_1412.pdf");
+        alert("SIMULACIÓN MAESTRA COMPLETADA. INFORME DESCARGADO.");
+    }
+
+    function showGlossary() {
+        const modal = document.getElementById('modal-content');
+        const overlay = document.getElementById('modal-overlay');
+        
+        let html = `
+            <h2 style="border-bottom:1px solid var(--accent-color); padding-bottom:10px;">GLOSARIO TÉCNICO (CIO)</h2>
+            <div class="glossary-grid">
+        `;
+        
+        for (const [term, def] of Object.entries(GLOSSARY)) {
+            html += `
+                <div class="glossary-item">
+                    <span class="glossary-term">${term}</span>
+                    <span class="glossary-desc">${def}</span>
+                </div>
+            `;
+        }
+        html += `</div><br><button class="btn-action" style="width:100%" onclick="document.getElementById('modal-overlay').style.display='none'">CERRAR MANUAL</button>`;
+        
+        modal.innerHTML = html;
+        overlay.style.display = 'flex';
+    }
+    window.showGlossary = showGlossary;
+
+    function explain(term) {
+        const def = GLOSSARY[term];
+        if(def) {
+            const modal = document.getElementById('modal-content');
+            const overlay = document.getElementById('modal-overlay');
+            modal.innerHTML = `
+                <h3 style="color:var(--accent-color)">${term}</h3>
+                <p style="font-size:1.1em; line-height:1.6">${def}</p>
+                <button class="btn-action" style="width:100%" onclick="document.getElementById('modal-overlay').style.display='none'">ENTENDIDO</button>
+            `;
+            overlay.style.display = 'flex';
+        }
+    }
+    window.explain = explain;
+
+    function showWelcome() {
+        const modal = document.getElementById('modal-content');
+        const overlay = document.getElementById('modal-overlay');
+        modal.innerHTML = `
+            <h1 style="color:var(--accent-color); text-align:center">BIENVENIDO AL PUESTO, CIO.</h1>
+            
+            <div class="tut-step">
+                <h3>1. TU MISIÓN</h3>
+                <p>Has sido contratado como Director de Informática. Tu objetivo es diseñar una arquitectura de red capaz de sobrevivir a <strong>50 Escenarios</strong> de tráfico real, desde un simple blog hasta ataques de ciberguerra.</p>
+            </div>
+            
+            <div class="tut-step">
+                <h3>2. EL MAPA TÁCTICO (EL CENTRO)</h3>
+                <p>Verás un diagrama de red. La esfera superior es <strong>Internet</strong>. Los datos bajan, pasan por tu <strong>Firewall</strong> (Amarillo), luego el <strong>Balanceador</strong> (Morado) los reparte, y finalmente tus <strong>Servidores</strong> (Verdes) los procesan.</p>
+            </div>
+
+            <div class="tut-step">
+                <h3>3. TUS HERRAMIENTAS</h3>
+                <p>
+                • <strong>Compra Tecnología:</strong> Usa el panel izquierdo para adquirir mejor hardware.<br>
+                • <strong>Define Políticas:</strong> Ajusta los deslizadores de Rigidez y Elasticidad según el informe de Inteligencia.<br>
+                • <strong>Ejecuta:</strong> Cuando estés listo, lanza la simulación y observa las gráficas.
+                </p>
+            </div>
+
+            <button class="btn-action" style="width:100%" onclick="document.getElementById('modal-overlay').style.display='none'; window.loadLevel(1);">TOMAR EL CONTROL</button>
+        `;
+        overlay.style.display = 'flex';
+    }
+    window.showWelcome = showWelcome;
+
+    function log(msg, type="normal") {
+        const d = document.createElement('div');
+        d.className = 'log-entry ' + (type === 'err' ? 'log-err' : (type === 'info' ? 'log-info' : 'log-warn'));
+        const time = new Date().toLocaleTimeString().split(' ')[0];
+        d.innerHTML = `<span class="log-sys">[${time}]</span> ${msg}`;
+        const area = document.getElementById('logs-area');
+        area.prepend(d);
+    }
+    window.log = log; 
+
+    function updateUI() {
+        document.getElementById('budget-val').innerText = state.money + " €";
+        const active = state.inventory.servers.filter(s=>s.health>0).length;
+        const total = state.inventory.servers.length;
+        document.getElementById('status-val').innerText = `${active}/${total} ACT`;
+        
+        const statusEl = document.getElementById('status-val');
+        if(total === 0) statusEl.style.color = 'var(--muted-color)';
+        else if(active === total) statusEl.style.color = 'var(--success-color)';
+        else if(active > 0) statusEl.style.color = 'var(--warning-color)';
+        else statusEl.style.color = 'var(--danger-color)';
+    }
+    window.updateUI = updateUI; 
+
+    init();
+
+})();
+</script>
+</body>
+</html>
